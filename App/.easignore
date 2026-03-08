@@ -1,0 +1,8 @@
+node_modules
+admin-panel
+.expo
+.next
+android
+ios
+dist
+*.log

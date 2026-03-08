@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Bhavika Tailor",
+    "slug": "tailorapp",
+    "version": "1.0.0",
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "android": {
+      "package": "com.tailorapp"
+    },
+    "ios": {
+      "bundleIdentifier": "com.tailorapp"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "44bdbd9d-db28-441c-9411-5d6bef97fa45"
+      }
+    },
+    "plugins": [
+      "expo-font"
+    ]
+  }
+}
