@@ -15,6 +15,7 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'fire
 import { COLORS, SPACING, BORDER_RADIUS, SHADOWS } from '../constants/theme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import * as Device from 'expo-device';
 
 const DEFAULT_CATALOG = [
     { id: 'sadoDress', name: { en: 'Sado Dress', gu: 'સાદો ડ્રેસ' }, price: 180, category: 'dress' },
@@ -46,6 +47,7 @@ export default function LoginScreen({ navigation }: any) {
     const [tailorName, setTailorName] = useState('');
     const [loading, setLoading] = useState(false);
     const [isLogin, setIsLogin] = useState(true);
+    const [showPassword, setShowPassword] = useState(false);
 
     const handleAuth = async () => {
         if (!email || !password) return;
@@ -55,10 +57,11 @@ export default function LoginScreen({ navigation }: any) {
         }
         setLoading(true);
         try {
+            let userCredential;
             if (isLogin) {
-                await signInWithEmailAndPassword(auth, email, password);
+                userCredential = await signInWithEmailAndPassword(auth, email, password);
             } else {
-                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                userCredential = await createUserWithEmailAndPassword(auth, email, password);
                 // Save user profile to Firestore
                 const { setDoc, getDoc, doc: fsDoc } = await import('firebase/firestore');
                 const { db } = await import('../utils/firebase');
@@ -68,7 +71,7 @@ export default function LoginScreen({ navigation }: any) {
                     name: tailorName || email.split('@')[0],
                     status: 'pending', // Requires admin approval
                     createdAt: new Date().toISOString()
-                });
+                }, { merge: true });
 
                 // Initialize default config for this user
                 let initialItems = DEFAULT_CATALOG;
@@ -86,6 +89,34 @@ export default function LoginScreen({ navigation }: any) {
                     updatedAt: new Date().toISOString()
                 });
             }
+
+            // Always save device info on successful login/signup
+            if (userCredential) {
+                const { setDoc, doc: fsDoc } = await import('firebase/firestore');
+                const { db } = await import('../utils/firebase');
+
+                // Construct a somewhat unique ID for this device in this user's context
+                const deviceId = `${Device.brand}-${Device.modelName}-${Device.osInternalBuildId || 'unknown'}`.replace(/\s+/g, '-').toLowerCase();
+
+                await setDoc(fsDoc(db, 'users', userCredential.user.uid, 'devices', deviceId), {
+                    brand: Device.brand,
+                    designName: Device.designName,
+                    deviceName: Device.deviceName,
+                    deviceType: Device.deviceType,
+                    isDevice: Device.isDevice,
+                    manufacturer: Device.manufacturer,
+                    modelId: Device.modelId,
+                    modelName: Device.modelName,
+                    osBuildId: Device.osBuildId,
+                    osInternalBuildId: Device.osInternalBuildId,
+                    osName: Device.osName,
+                    osVersion: Device.osVersion,
+                    platformApiLevel: Device.platformApiLevel,
+                    totalMemory: Device.totalMemory,
+                    lastLogin: new Date().toISOString()
+                }, { merge: true });
+            }
+
         } catch (error: any) {
             alert(error.message);
         } finally {
@@ -141,8 +172,18 @@ export default function LoginScreen({ navigation }: any) {
                             placeholderTextColor={COLORS.textLight}
                             value={password}
                             onChangeText={setPassword}
-                            secureTextEntry
+                            secureTextEntry={!showPassword}
                         />
+                        <TouchableOpacity
+                            onPress={() => setShowPassword(!showPassword)}
+                            style={{ padding: SPACING.xs }}
+                        >
+                            <MaterialCommunityIcons
+                                name={showPassword ? "eye-off-outline" : "eye-outline"}
+                                size={20}
+                                color={COLORS.textLight}
+                            />
+                        </TouchableOpacity>
                     </View>
 
                     <TouchableOpacity
@@ -161,13 +202,6 @@ export default function LoginScreen({ navigation }: any) {
                         <Text style={styles.toggleText}>
                             {isLogin ? t('dontHaveAccount') : t('alreadyHaveAccount')}
                         </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        onPress={() => navigation.replace('Home')}
-                        style={styles.skipContainer}
-                    >
-                        <Text style={styles.skipText}>{t('continueOffline')}</Text>
                     </TouchableOpacity>
                 </View>
             </KeyboardAvoidingView>

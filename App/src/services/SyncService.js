@@ -2,11 +2,11 @@ import { collection, doc, setDoc, getDocs, getDoc, query, where } from 'firebase
 import { db as firestore, auth } from '../utils/firebase';
 import { getDb } from '../utils/database';
 
-const localDb = getDb();
-
 export const syncData = async () => {
     const user = auth.currentUser;
     if (!user) return;
+
+    const localDb = getDb();
 
     try {
         console.log('Starting Sync...');
@@ -17,13 +17,17 @@ export const syncData = async () => {
         const measurementsCount = localDb.getFirstSync('SELECT COUNT(*) as count FROM measurements').count;
         const totalEarnings = localDb.getFirstSync('SELECT SUM(totalAmount) as sum FROM orders').sum || 0;
         
+        let currentTailorName = user.email.split('@')[0];
+        
         // 20. Update User Profile & Stats (Metadata for Superadmin)
         const userDocRef = doc(firestore, 'users', user.uid);
         
         // Check if user is active before updating
         const userSnap = await getDoc(userDocRef);
         if (userSnap.exists()) {
-            const status = userSnap.data().status || 'active';
+            const userData = userSnap.data();
+            currentTailorName = userData.name || currentTailorName;
+            const status = userData.status || 'active';
             if (status !== 'active') {
                 const message = status === 'pending' 
                     ? 'Account pending approval. Sync disabled.' 
@@ -33,8 +37,12 @@ export const syncData = async () => {
             }
         }
 
+        // Save name localy
+        localDb.runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['tailor_name', JSON.stringify(currentTailorName)]);
+
         await setDoc(userDocRef, {
             email: user.email,
+            name: currentTailorName,
             stats: {
                 totalCustomers: customersCount,
                 totalOrders: ordersCount,
@@ -117,6 +125,8 @@ export const syncData = async () => {
 export const downloadData = async () => {
     const user = auth.currentUser;
     if (!user) return;
+
+    const localDb = getDb();
 
     try {
         // This would be for full recovery if user loses phone

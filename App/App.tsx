@@ -9,8 +9,9 @@ import MeasurementFormScreen from './src/screens/MeasurementFormScreen';
 import AddOrderScreen from './src/screens/AddOrderScreen';
 import PaymentScreen from './src/screens/PaymentScreen';
 import CustomerProfileScreen from './src/screens/CustomerProfileScreen';
+import MeasurementListScreen from './src/screens/MeasurementListScreen';
 import LoginScreen from './src/screens/LoginScreen';
-import { initDb } from './src/utils/database';
+import { initDb, closeDb } from './src/utils/database';
 import { auth, db } from './src/utils/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -19,8 +20,10 @@ import './src/i18n'; // Initialize i18n
 
 import { AlertProvider } from './src/context/AlertContext';
 import { Platform, UIManager, LogBox, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { SafeAreaProvider, SafeAreaView as RNSafeAreaView } from 'react-native-safe-area-context';
 import { COLORS, SPACING, BORDER_RADIUS } from './src/constants/theme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -43,7 +46,7 @@ export default function App() {
         // Initialize User Specific Database
         initDb(u.uid);
 
-        // Real-time status check
+        // Real-time status check (Firestore might fail offline)
         statusUnsubscribe = onSnapshot(doc(db, 'users', u.uid), (docSnap) => {
           if (docSnap.exists()) {
             const status = docSnap.data().status || 'active';
@@ -52,10 +55,13 @@ export default function App() {
             setAccountStatus('active');
           }
         }, (error) => {
-          console.error('Real-time check failed:', error);
+          console.log('Online status check skipped (Offline mode):', error.message);
+          // If offline, assume 'active' to let user in with cached data
+          setAccountStatus('active');
         });
       } else {
         if (statusUnsubscribe) statusUnsubscribe();
+        closeDb();
         setAccountStatus('active');
       }
       setUser(u);
@@ -101,23 +107,32 @@ export default function App() {
   }
 
   return (
-    <AlertProvider>
-      <NavigationContainer>
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
-          {!user && (
-            <Stack.Screen name="Login" component={LoginScreen} />
-          )}
-          <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
-          <Stack.Screen name="Customers" component={CustomerListScreen} />
-          <Stack.Screen name="AddCustomer" component={AddCustomerScreen} />
-          <Stack.Screen name="MeasurementForm" component={MeasurementFormScreen} />
-          <Stack.Screen name="AddOrder" component={AddOrderScreen} />
-          <Stack.Screen name="Orders" component={OrderScreen} />
-          <Stack.Screen name="Payments" component={PaymentScreen} />
-          <Stack.Screen name="CustomerProfile" component={CustomerProfileScreen} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </AlertProvider>
+    <SafeAreaProvider>
+      <AlertProvider>
+        <RNSafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
+          <ExpoStatusBar style="dark" translucent={true} />
+          <NavigationContainer>
+            <Stack.Navigator screenOptions={{ headerShown: false }}>
+              {user ? (
+                <>
+                  <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
+                  <Stack.Screen name="Customers" component={CustomerListScreen} />
+                  <Stack.Screen name="AddCustomer" component={AddCustomerScreen} />
+                  <Stack.Screen name="MeasurementForm" component={MeasurementFormScreen} />
+                  <Stack.Screen name="AddOrder" component={AddOrderScreen} />
+                  <Stack.Screen name="Orders" component={OrderScreen} />
+                  <Stack.Screen name="Payments" component={PaymentScreen} />
+                  <Stack.Screen name="CustomerProfile" component={CustomerProfileScreen} />
+                  <Stack.Screen name="Measurements" component={MeasurementListScreen} />
+                </>
+              ) : (
+                <Stack.Screen name="Login" component={LoginScreen} />
+              )}
+            </Stack.Navigator>
+          </NavigationContainer>
+        </RNSafeAreaView>
+      </AlertProvider>
+    </SafeAreaProvider>
   );
 }
 

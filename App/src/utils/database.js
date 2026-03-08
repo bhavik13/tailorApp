@@ -4,8 +4,19 @@ let db = null;
 
 export const initDb = (uid) => {
   const dbName = uid ? `tailor_${uid}.db` : 'tailor.db';
+  if (db) {
+    try {
+        // We don't necessarily need to close() as SQLite manages this well in Expo, 
+        // but re-setting the pointer is crucial.
+        console.log('Switching database to:', dbName);
+    } catch (e) {}
+  }
   db = SQLite.openDatabaseSync(dbName);
   createTables();
+};
+
+export const closeDb = () => {
+    db = null;
 };
 
 export const getDb = () => {
@@ -163,14 +174,23 @@ export const createTables = () => {
 
 export const addPaymentRecord = (orderId, amount, date) => {
   const database = getDb();
-  // Update order's advanceAmount
+  
+  // 1. Get current order state
+  const order = database.getFirstSync('SELECT totalAmount, advanceAmount FROM orders WHERE id = ?;', [orderId]);
+  if (!order) return;
+
+  const newAdvance = order.advanceAmount + amount;
+  const newStatus = newAdvance >= order.totalAmount ? 'paid' : (newAdvance > 0 ? 'partial' : 'unpaid');
+
+  // 2. Update order's advanceAmount and status
   database.runSync(
-    'UPDATE orders SET advanceAmount = advanceAmount + ? WHERE id = ?;',
-    [amount, orderId]
+    'UPDATE orders SET advanceAmount = ?, paymentStatus = ?, isSynced = 0 WHERE id = ?;',
+    [newAdvance, newStatus, orderId]
   );
-  // Record the transaction
+
+  // 3. Record the transaction
   database.runSync(
-    'INSERT INTO payment_history (orderId, amount, date) VALUES (?, ?, ?);',
+    'INSERT INTO payment_history (orderId, amount, date, isSynced) VALUES (?, ?, ?, 0);',
     [orderId, amount, date || new Date().toISOString().split('T')[0]]
   );
 };
@@ -198,12 +218,33 @@ export const addMeasurement = (customerId, outfitType, data, measuredBy = '', ph
   );
 };
 
+export const getMeasurements = (callback) => {
+  const database = getDb();
+  try {
+    const results = database.getAllSync(`
+      SELECT m.*, c.name as customerName 
+      FROM measurements m 
+      JOIN customers c ON m.customerId = c.id 
+      ORDER BY m.id DESC;
+    `);
+    callback(results);
+  } catch (error) {
+    console.error('Error fetching measurements:', error);
+    callback([]);
+  }
+};
+
 export const updateMeasurement = (id, outfitType, data, measuredBy = '', photoUri = '') => {
   const database = getDb();
   database.runSync(
     'UPDATE measurements SET outfitType = ?, data = ?, measuredBy = ?, photoUri = ? WHERE id = ?;',
     [outfitType, JSON.stringify(data), measuredBy, photoUri, id]
   );
+};
+
+export const deleteMeasurement = (id) => {
+  const database = getDb();
+  database.runSync('DELETE FROM measurements WHERE id = ?;', [id]);
 };
 
 export const createOrder = (customerId, totalAmount, advanceAmount, deliveryDate, status = 'pending', paymentStatus = 'unpaid', notes = '', paymentType = 'baki', items = []) => {

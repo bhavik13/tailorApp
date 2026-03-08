@@ -18,6 +18,7 @@ import { COLORS, SPACING, BORDER_RADIUS, SHADOWS } from '../constants/theme';
 import { createOrder, updateOrder, getCustomers, getOrderItems, getSetting } from '../utils/database';
 import { sendWhatsAppBill } from '../utils/whatsapp';
 import { useCustomAlert } from '../context/AlertContext';
+import { scheduleDeliveryNotification, requestNotificationPermissions } from '../services/NotificationService';
 
 const CATEGORIES = [
     { id: 'dress', key: 'dress', icon: 'tshirt-crew' },
@@ -169,7 +170,7 @@ export default function AddOrderScreen({ route, navigation }: any) {
                 }
 
                 if (editData?.id) {
-                    getOrderItems(editData.id, (items) => {
+                    getOrderItems(editData.id, (items: any[]) => {
                         const fullList: any[] = [];
                         Object.keys(sourceItems).forEach(catId => {
                             const catKey = CATEGORIES.find(c => c.id === catId)?.key || catId;
@@ -230,7 +231,8 @@ export default function AddOrderScreen({ route, navigation }: any) {
     }, [editData, t, i18n.language]);
 
     useEffect(() => {
-        getCustomers((data) => setCustomers(data));
+        getCustomers((data: any[]) => setCustomers(data));
+        requestNotificationPermissions();
     }, []);
 
     const filteredCustomers = useMemo(() => {
@@ -282,9 +284,12 @@ export default function AddOrderScreen({ route, navigation }: any) {
         }
 
         const advanceAmount = paymentType === 'jama' ? totalAmount : 0;
-        const paymentStatus = paymentType === 'jama' ? 'paid' : 'unpaid';
+        const paymentStatus = (advanceAmount >= totalAmount) ? 'paid' : (advanceAmount > 0 ? 'partial' : 'unpaid');
 
         const onSaveSuccess = (orderId: number) => {
+            // Schedule Notification
+            scheduleDeliveryNotification(orderId, customerName, dueDate);
+
             showAlert({
                 title: 'Success',
                 message: 'Order saved successfully!',

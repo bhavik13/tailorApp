@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import { db } from "@/lib/firebase";
 import { collection, getDocs, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import {
+    Bell,
+    MessageSquare,
     Users,
     Settings,
     Trash2,
@@ -19,7 +21,11 @@ import {
     ShieldCheck,
     Ban,
     UserCheck,
-    X
+    X,
+    Activity,
+    Ruler,
+    CreditCard,
+    Smartphone
 } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
@@ -80,7 +86,7 @@ const ActivityIndicatorIcon = () => (
 );
 
 export default function Dashboard() {
-    const [activeTab, setActiveTab] = useState<"tailors" | "global">("tailors");
+    const [activeTab, setActiveTab] = useState<"tailors" | "global" | "global-notifications" | "customer-notifications">("tailors");
     const [globalItems, setGlobalItems] = useState<ItemConfig[]>([]);
     const [tailors, setTailors] = useState<Tailor[]>([]);
     const [selectedTailor, setSelectedTailor] = useState<Tailor | null>(null);
@@ -89,9 +95,17 @@ export default function Dashboard() {
     const [tailorOrders, setTailorOrders] = useState<any[]>([]);
     const [tailorMeasurements, setTailorMeasurements] = useState<any[]>([]);
     const [tailorPayments, setTailorPayments] = useState<any[]>([]);
+    const [tailorDevices, setTailorDevices] = useState<any[]>([]);
+    const [globalNotifications, setGlobalNotifications] = useState<any[]>([]);
+    const [customerNotifications, setCustomerNotifications] = useState<any[]>([]);
+    const [globalTitle, setGlobalTitle] = useState("");
+    const [globalMsg, setGlobalMsg] = useState("");
+    const [customerTitle, setCustomerTitle] = useState("");
+    const [customerMsg, setCustomerMsg] = useState("");
+    const [sendingNotice, setSendingNotice] = useState(false);
     const [loading, setLoading] = useState(true);
     const [savingConfig, setSavingConfig] = useState(false);
-    const [detailTab, setDetailTab] = useState<"overview" | "catalog" | "customers" | "orders" | "measurements" | "payments">("overview");
+    const [detailTab, setDetailTab] = useState<'overview' | 'catalog' | 'customers' | 'orders' | 'measurements' | 'payments' | 'devices'>("overview");
     const [modalConfig, setModalConfig] = useState<{
         isOpen: boolean;
         type: "customer" | "order" | "measurement" | "payment" | null;
@@ -116,7 +130,81 @@ export default function Dashboard() {
     useEffect(() => {
         fetchGlobalConfig();
         fetchTailors();
+        fetchNotifications();
     }, []);
+
+    const fetchNotifications = async () => {
+        const globalSnap = await getDocs(collection(db, "global_notifications"));
+        setGlobalNotifications(globalSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (b.timestamp || "").localeCompare(a.timestamp || "")));
+
+        const customerSnap = await getDocs(collection(db, "customer_notifications"));
+        setCustomerNotifications(customerSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => (b.timestamp || "").localeCompare(a.timestamp || "")));
+    };
+
+    const sendGlobalNotice = async (title: string, message: string) => {
+        if (!title || !message) return;
+        setSendingNotice(true);
+        try {
+            const docId = `notice_${Date.now()}`;
+            const payload = {
+                id: docId,
+                title,
+                message,
+                timestamp: new Date().toISOString()
+            };
+            await setDoc(doc(db, "global_notifications", docId), payload);
+            setGlobalNotifications(prev => [payload, ...prev]);
+            setGlobalTitle("");
+            setGlobalMsg("");
+            alert("Broadcast sent to all tailors!");
+        } catch (e) {
+            alert("Failed to send broadcast");
+        } finally {
+            setSendingNotice(false);
+        }
+    };
+
+    const sendCustomerNotice = async (title: string, message: string) => {
+        if (!title || !message) return;
+        setSendingNotice(true);
+        try {
+            const docId = `cust_notice_${Date.now()}`;
+            const payload = {
+                id: docId,
+                title,
+                message,
+                timestamp: new Date().toISOString()
+            };
+            await setDoc(doc(db, "customer_notifications", docId), payload);
+            setCustomerNotifications(prev => [payload, ...prev]);
+            setCustomerTitle("");
+            setCustomerMsg("");
+            alert("Broadcast sent to all customers across tailors!");
+        } catch (e) {
+            alert("Failed to send broadcast");
+        } finally {
+            setSendingNotice(false);
+        }
+    };
+
+    const deleteNotice = async (type: 'global' | 'customer', id: string) => {
+        if (!confirm("Are you sure?")) return;
+        try {
+            const collName = type === 'global' ? "global_notifications" : "customer_notifications";
+            // No import needed as we have doc, deleteDoc (wait, where is deleteDoc?)
+            // I'll check my imports.
+            const { deleteDoc, doc: fsDoc } = await import('firebase/firestore');
+            await deleteDoc(fsDoc(db, collName, id));
+
+            if (type === 'global') {
+                setGlobalNotifications(prev => prev.filter(n => n.id !== id));
+            } else {
+                setCustomerNotifications(prev => prev.filter(n => n.id !== id));
+            }
+        } catch (e) {
+            alert("Delete failed");
+        }
+    };
 
     const fetchGlobalConfig = async () => {
         const docRef = doc(db, "global_settings", "default_config");
@@ -170,6 +258,7 @@ export default function Dashboard() {
         setTailorOrders([]);
         setTailorMeasurements([]);
         setTailorPayments([]);
+        setTailorDevices([]);
 
         try {
             // 1. Fetch Fresh User Profile & Stats first
@@ -221,6 +310,12 @@ export default function Dashboard() {
             const payments: any[] = [];
             paymentsSnap.forEach(d => payments.push({ id: d.id, ...d.data() }));
             setTailorPayments(payments);
+
+            // 7. Fetch Devices
+            const devicesSnap = await getDocs(collection(db, "users", tailor.id, "devices"));
+            const devices: any[] = [];
+            devicesSnap.forEach(d => devices.push({ id: d.id, ...d.data() }));
+            setTailorDevices(devices);
 
         } catch (error) {
             console.error("Error fetching tailor details:", error);
@@ -289,7 +384,7 @@ export default function Dashboard() {
         }
     };
 
-    const deleteTailorData = async (type: 'customers' | 'orders' | 'measurements' | 'payments', id: string) => {
+    const deleteTailorData = async (type: 'customers' | 'orders' | 'measurements' | 'payments' | 'devices', id: string) => {
         if (!selectedTailor || !confirm(`Delete this ${type.slice(0, -1)}? This is permanent.`)) return;
         try {
             const { deleteDoc, doc: fsDoc } = await import('firebase/firestore');
@@ -299,6 +394,7 @@ export default function Dashboard() {
             else if (type === 'orders') setTailorOrders(prev => prev.filter(o => o.id !== id));
             else if (type === 'measurements') setTailorMeasurements(prev => prev.filter(m => m.id !== id));
             else if (type === 'payments') setTailorPayments(prev => prev.filter(p => p.id !== id));
+            else if (type === 'devices') setTailorDevices(prev => prev.filter(d => d.id !== id));
 
             alert(`${type.slice(0, -1)} deleted.`);
         } catch (e) {
@@ -337,7 +433,7 @@ export default function Dashboard() {
     const networkStats = {
         totalTailors: tailors.length,
         totalRevenue: tailors.reduce((acc, t) => acc + (t.stats?.totalEarnings || 0), 0),
-        totalOrders: tailors.reduce((acc, t) => acc + (t.stats?.totalOrders || 0), 0)
+        totalOrdersCount: tailors.reduce((acc, t) => acc + (t.stats?.totalOrders || 0), 0)
     };
 
     const saveGlobalConfig = async () => {
@@ -550,6 +646,20 @@ export default function Dashboard() {
                         <Settings size={20} />
                         <span className="font-bold text-sm">Global Catalog</span>
                     </button>
+                    <button
+                        onClick={() => { setActiveTab("global-notifications"); setSelectedTailor(null); }}
+                        className={`w-full flex items-center space-x-4 px-5 py-4 rounded-2xl transition-all ${activeTab === 'global-notifications' ? 'bg-indigo-600/15 text-indigo-400 border border-indigo-600/20' : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'}`}
+                    >
+                        <Bell size={20} />
+                        <span className="font-bold text-sm">Global Notifications</span>
+                    </button>
+                    <button
+                        onClick={() => { setActiveTab("customer-notifications"); setSelectedTailor(null); }}
+                        className={`w-full flex items-center space-x-4 px-5 py-4 rounded-2xl transition-all ${activeTab === 'customer-notifications' ? 'bg-indigo-600/15 text-indigo-400 border border-indigo-600/20' : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'}`}
+                    >
+                        <MessageSquare size={20} />
+                        <span className="font-bold text-sm">Customer Broadcaster</span>
+                    </button>
                 </nav>
 
                 <div className="pt-8 border-t border-white/5">
@@ -627,9 +737,9 @@ export default function Dashboard() {
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                             {[
-                                { label: "Total Volume", value: `₹${selectedTailor.stats?.totalEarnings?.toLocaleString() || 0}`, icon: TrendingUp, color: "emerald", desc: "Lifetime gross earnings" },
+                                { label: "Total Revenue", value: `₹${selectedTailor.stats?.totalEarnings?.toLocaleString() || 0}`, icon: TrendingUp, color: "emerald", desc: "Lifetime gross earnings" },
                                 { label: "Client Base", value: selectedTailor.stats?.totalCustomers || 0, icon: Users, color: "blue", desc: "Total unique customers" },
-                                { label: "Filled Orders", value: selectedTailor.stats?.totalOrders || 0, icon: Package, color: "indigo", desc: "Total completed items" }
+                                { label: "Order Volume", value: selectedTailor.stats?.totalOrders || 0, icon: Package, color: "indigo", desc: "Total orders processed" }
                             ].map((stat, i) => (
                                 <div key={i} className="bg-[#0f172a] border border-white/5 p-10 rounded-[2.5rem] shadow-2xl group hover:border-indigo-500/30 transition-all">
                                     <div className={`w-14 h-14 bg-${stat.color}-500/10 rounded-2xl flex items-center justify-center text-${stat.color}-400 mb-8`}>
@@ -645,12 +755,13 @@ export default function Dashboard() {
                         {/* Sub-Tab Bar */}
                         <div className="flex space-x-2 bg-white/5 p-2 rounded-2xl border border-white/5 overflow-x-auto no-scrollbar">
                             {[
-                                { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-                                { id: 'catalog', label: 'Product Catalog', icon: Settings },
-                                { id: 'customers', label: 'Customers', icon: Users },
-                                { id: 'orders', label: 'Orders', icon: Package },
-                                { id: 'measurements', label: 'Measurements', icon: Globe },
-                                { id: 'payments', label: 'Payments', icon: TrendingUp }
+                                { id: 'overview', label: 'Network Node', icon: Activity },
+                                { id: 'catalog', label: 'Catalog', icon: Settings },
+                                { id: 'customers', label: 'Clients', icon: Users },
+                                { id: 'orders', label: 'Process', icon: Package },
+                                { id: 'measurements', label: 'Archive', icon: Ruler },
+                                { id: 'payments', label: 'Ledger', icon: CreditCard },
+                                { id: 'devices', label: 'Terminals', icon: Smartphone }
                             ].map((tab) => (
                                 <button
                                     key={tab.id}
@@ -751,13 +862,13 @@ export default function Dashboard() {
                                     <div className="flex space-x-4">
                                         <button
                                             onClick={() => {
-                                                const newItem: ItemConfig = {
-                                                    id: Math.random().toString(36).substr(2, 9),
-                                                    name: { en: "New Override", gu: "નવો ઓવરરાઈડ" },
+                                                const newItem = {
+                                                    id: `svc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                                                    name: { en: "New Service", gu: "નવી સેવા" },
                                                     price: 0,
                                                     category: "dress"
                                                 };
-                                                setTailorConfig([...tailorConfig, newItem]);
+                                                setTailorConfig(prev => [newItem, ...prev]);
                                             }}
                                             className="flex items-center space-x-3 px-6 py-3 bg-white/5 hover:bg-white/10 rounded-2xl transition-all text-xs font-black text-gray-300 border border-white/5"
                                         >
@@ -794,9 +905,10 @@ export default function Dashboard() {
                                                                 type="text"
                                                                 value={item.name.en}
                                                                 onChange={(e) => {
-                                                                    const nc = [...tailorConfig];
-                                                                    nc[idx].name.en = e.target.value;
-                                                                    setTailorConfig(nc);
+                                                                    const newVal = e.target.value;
+                                                                    setTailorConfig(prev => prev.map((it, i) =>
+                                                                        i === idx ? { ...it, name: { ...it.name, en: newVal } } : it
+                                                                    ));
                                                                 }}
                                                                 className="bg-transparent border-none focus:outline-none focus:text-indigo-400 font-bold text-gray-300 text-sm py-0.5"
                                                             />
@@ -804,9 +916,10 @@ export default function Dashboard() {
                                                                 type="text"
                                                                 value={item.name.gu}
                                                                 onChange={(e) => {
-                                                                    const nc = [...tailorConfig];
-                                                                    nc[idx].name.gu = e.target.value;
-                                                                    setTailorConfig(nc);
+                                                                    const newVal = e.target.value;
+                                                                    setTailorConfig(prev => prev.map((it, i) =>
+                                                                        i === idx ? { ...it, name: { ...it.name, gu: newVal } } : it
+                                                                    ));
                                                                 }}
                                                                 className="bg-transparent border-none focus:outline-none focus:text-indigo-400 text-xs text-gray-500 py-0.5"
                                                             />
@@ -817,9 +930,10 @@ export default function Dashboard() {
                                                             type="number"
                                                             value={item.price}
                                                             onChange={(e) => {
-                                                                const nc = [...tailorConfig];
-                                                                nc[idx].price = parseInt(e.target.value) || 0;
-                                                                setTailorConfig(nc);
+                                                                const newVal = parseInt(e.target.value) || 0;
+                                                                setTailorConfig(prev => prev.map((it, i) =>
+                                                                    i === idx ? { ...it, price: newVal } : it
+                                                                ));
                                                             }}
                                                             className="bg-[#1e293b] border border-white/10 rounded-lg px-3 py-1.5 ml-1 w-24"
                                                         />
@@ -828,9 +942,10 @@ export default function Dashboard() {
                                                         <select
                                                             value={item.category}
                                                             onChange={(e) => {
-                                                                const nc = [...tailorConfig];
-                                                                nc[idx].category = e.target.value;
-                                                                setTailorConfig(nc);
+                                                                const newVal = e.target.value;
+                                                                setTailorConfig(prev => prev.map((it, i) =>
+                                                                    i === idx ? { ...it, category: newVal } : it
+                                                                ));
                                                             }}
                                                             className="bg-transparent border-none focus:outline-none text-xs font-bold text-gray-500 uppercase"
                                                         >
@@ -842,10 +957,10 @@ export default function Dashboard() {
                                                     </td>
                                                     <td className="px-8 py-4 text-right">
                                                         <button
-                                                            onClick={() => setTailorConfig(tailorConfig.filter((_, i) => i !== idx))}
-                                                            className="p-2 text-gray-600 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                                                            onClick={() => setTailorConfig(prev => prev.filter((_, i) => i !== idx))}
+                                                            className="p-3 bg-red-500/5 text-red-500/40 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all"
                                                         >
-                                                            <Trash2 size={14} />
+                                                            <Trash2 size={18} />
                                                         </button>
                                                     </td>
                                                 </tr>
@@ -924,7 +1039,9 @@ export default function Dashboard() {
                                             {tailorOrders.map(o => (
                                                 <tr key={o.id} className="hover:bg-white/5 transition-colors group">
                                                     <td className="px-10 py-6 font-mono text-[10px] text-gray-500">#{String(o.id || '').slice(-8)}</td>
-                                                    <td className="px-10 py-6 font-bold text-white text-sm">{o.customerName}</td>
+                                                    <td className="px-10 py-6 font-bold text-white text-sm">
+                                                        {o.customerName || tailorCustomers.find(c => String(c.id) === String(o.customerId))?.name || "Guest"}
+                                                    </td>
                                                     <td className="px-10 py-6 font-black text-emerald-400">₹{o.totalAmount}</td>
                                                     <td className="px-10 py-6">
                                                         <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${o.status === 'delivered' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'}`}>
@@ -932,9 +1049,18 @@ export default function Dashboard() {
                                                         </span>
                                                     </td>
                                                     <td className="px-10 py-6">
-                                                        <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${o.paymentStatus === 'paid' ? 'bg-green-500/10 text-green-400 border-green-500/20' : o.paymentStatus === 'partial' ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}>
-                                                            {o.paymentStatus || 'unpaid'}
-                                                        </span>
+                                                        {(() => {
+                                                            const balance = (o.totalAmount || 0) - (o.advanceAmount || 0);
+                                                            const status = balance <= 0 ? 'paid' : (o.advanceAmount > 0 ? 'partial' : 'unpaid');
+                                                            const colorClass = status === 'paid' ? 'bg-green-500/10 text-green-400 border-green-500/20' :
+                                                                status === 'partial' ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' :
+                                                                    'bg-red-500/10 text-red-400 border-red-500/20';
+                                                            return (
+                                                                <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${colorClass}`}>
+                                                                    {status}
+                                                                </span>
+                                                            );
+                                                        })()}
                                                     </td>
                                                     <td className="px-10 py-6 text-xs text-gray-400 font-bold">{o.deliveryDate}</td>
                                                     <td className="px-10 py-6 text-right">
@@ -1015,31 +1141,87 @@ export default function Dashboard() {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-white/5">
-                                            {tailorPayments.map(p => (
-                                                <tr key={p.id} className="hover:bg-white/5 transition-colors group">
-                                                    <td className="px-10 py-6 font-mono text-[10px] text-gray-600">#{String(p.id || '').slice(-6)}</td>
-                                                    <td className="px-10 py-6 text-sm text-gray-400 font-bold">#ORD{String(p.orderId || '').slice(-6)}</td>
-                                                    <td className="px-10 py-6 text-lg font-black text-emerald-400">₹{p.amount}</td>
-                                                    <td className="px-10 py-6">
-                                                        {(() => {
-                                                            const order = tailorOrders.find(o => String(o.id) === String(p.orderId));
-                                                            return (
-                                                                <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${order?.paymentStatus === 'paid' ? 'bg-green-500/10 text-green-400 border-green-500/20' : order?.paymentStatus === 'partial' ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}>
-                                                                    {order?.paymentStatus || 'unpaid'}
-                                                                </span>
-                                                            );
-                                                        })()}
-                                                    </td>
-                                                    <td className="px-10 py-6 text-xs text-gray-500 font-bold">{p.date}</td>
-                                                    <td className="px-10 py-6 text-right">
-                                                        <button onClick={() => deleteTailorData('payments', p.id)} className="p-2 text-red-500 opacity-0 group-hover:opacity-100 transition-all">
-                                                            <Trash2 size={16} />
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            ))}
+                                            {tailorPayments.map(p => {
+                                                const order = tailorOrders.find(o => String(o.id) === String(p.orderId));
+                                                const customer = tailorCustomers.find(c => String(c.id) === String(order?.customerId));
+                                                return (
+                                                    <tr key={p.id} className="hover:bg-white/5 transition-colors group">
+                                                        <td className="px-10 py-6 font-mono text-[10px] text-gray-600">#{String(p.id || '').slice(-6)}</td>
+                                                        <td className="px-10 py-6">
+                                                            <p className="text-sm font-bold text-gray-400">#ORD{String(p.orderId || '').slice(-6)}</p>
+                                                            <p className="text-[10px] text-indigo-400/60 uppercase font-black">{customer?.name || "Unknown client"}</p>
+                                                        </td>
+                                                        <td className="px-10 py-6 text-lg font-black text-emerald-400">₹{p.amount}</td>
+                                                        <td className="px-10 py-6">
+                                                            {(() => {
+                                                                const balance = (order?.totalAmount || 0) - (order?.advanceAmount || 0);
+                                                                const status = balance <= 0 ? 'paid' : (order?.advanceAmount > 0 ? 'partial' : 'unpaid');
+                                                                const colorClass = status === 'paid' ? 'bg-green-500/10 text-green-400 border-green-500/20' :
+                                                                    status === 'partial' ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' :
+                                                                        'bg-red-500/10 text-red-400 border-red-500/20';
+                                                                return (
+                                                                    <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${colorClass}`}>
+                                                                        {status}
+                                                                    </span>
+                                                                );
+                                                            })()}
+                                                        </td>
+                                                        <td className="px-10 py-6 text-xs text-gray-500 font-bold">{p.date}</td>
+                                                        <td className="px-10 py-6 text-right">
+                                                            <button onClick={() => deleteTailorData('payments', p.id)} className="p-2 text-red-500 opacity-0 group-hover:opacity-100 transition-all">
+                                                                <Trash2 size={16} />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
                                         </tbody>
                                     </table>
+                                </div>
+                            </div>
+                        )}
+                        {detailTab === 'devices' && (
+                            <div className="space-y-8 animate-in fade-in duration-500">
+                                <div className="flex justify-between items-center">
+                                    <h2 className="text-3xl font-black text-white tracking-tighter">Login Terminals</h2>
+                                    <p className="text-gray-500 text-sm font-medium">Logged history of devices used by {selectedTailor.name}</p>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                                    {tailorDevices.map(d => (
+                                        <div key={d.id} className="bg-[#0f172a] border border-white/5 p-8 rounded-[2.5rem] group hover:border-indigo-500/40 transition-all">
+                                            <div className="flex justify-between items-start mb-6">
+                                                <div className="w-12 h-12 bg-indigo-500/10 rounded-xl flex items-center justify-center text-indigo-400">
+                                                    <Smartphone size={24} />
+                                                </div>
+                                                <div className="bg-emerald-500/10 text-emerald-500 text-[10px] font-black px-3 py-1 rounded-full border border-emerald-500/20">
+                                                    VERIFIED
+                                                </div>
+                                            </div>
+                                            <h4 className="text-lg font-black text-white mb-1">{d.deviceName || d.modelName}</h4>
+                                            <p className="text-gray-500 text-[10px] font-bold mb-4 uppercase tracking-widest">{d.manufacturer} {d.brand}</p>
+
+                                            <div className="space-y-4 pt-4 border-t border-white/5">
+                                                <div className="flex justify-between text-[10px] font-black uppercase tracking-tighter">
+                                                    <span className="text-gray-600">OS Platform</span>
+                                                    <span className="text-gray-400">{d.osName} {d.osVersion}</span>
+                                                </div>
+                                                <div className="flex justify-between text-[10px] font-black uppercase tracking-tighter">
+                                                    <span className="text-gray-600">Memory</span>
+                                                    <span className="text-gray-400">{Math.round((d.totalMemory || 0) / (1024 * 1024 * 1024))} GB RAM</span>
+                                                </div>
+                                                <div className="flex justify-between text-[10px] font-black uppercase tracking-tighter">
+                                                    <span className="text-gray-600">Last Active</span>
+                                                    <span className="text-indigo-400">{new Date(d.lastLogin).toLocaleString()}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {tailorDevices.length === 0 && (
+                                        <div className="col-span-full py-20 bg-white/5 rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-gray-500">
+                                            <Smartphone size={40} className="mb-4 opacity-20" />
+                                            <p className="font-bold text-sm">No device data captured yet.</p>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         )}
@@ -1069,12 +1251,12 @@ export default function Dashboard() {
                                 <button
                                     onClick={() => {
                                         const newItem: ItemConfig = {
-                                            id: Math.random().toString(36).substr(2, 9),
+                                            id: `svc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
                                             name: { en: "New Service", gu: "નવી સેવા" },
                                             price: 0,
                                             category: "dress"
                                         };
-                                        setGlobalItems([...globalItems, newItem]);
+                                        setGlobalItems(prev => [newItem, ...prev]);
                                     }}
                                     className="flex items-center space-x-3 px-8 py-5 bg-indigo-600 hover:bg-indigo-500 shadow-3xl shadow-indigo-600/30 rounded-2xl transition-all text-sm font-black text-white group"
                                 >
@@ -1105,9 +1287,10 @@ export default function Dashboard() {
                                                     type="text"
                                                     value={item.name.en}
                                                     onChange={(e) => {
-                                                        const newItems = [...globalItems];
-                                                        newItems[idx].name.en = e.target.value;
-                                                        setGlobalItems(newItems);
+                                                        const newVal = e.target.value;
+                                                        setGlobalItems(prev => prev.map((it, i) =>
+                                                            i === idx ? { ...it, name: { ...it.name, en: newVal } } : it
+                                                        ));
                                                     }}
                                                     className="bg-transparent border-b border-transparent hover:border-white/20 focus:border-indigo-500 focus:outline-none py-1 transition-all text-gray-300 font-bold"
                                                 />
@@ -1117,9 +1300,10 @@ export default function Dashboard() {
                                                     type="text"
                                                     value={item.name.gu}
                                                     onChange={(e) => {
-                                                        const newItems = [...globalItems];
-                                                        newItems[idx].name.gu = e.target.value;
-                                                        setGlobalItems(newItems);
+                                                        const newVal = e.target.value;
+                                                        setGlobalItems(prev => prev.map((it, i) =>
+                                                            i === idx ? { ...it, name: { ...it.name, gu: newVal } } : it
+                                                        ));
                                                     }}
                                                     className="bg-transparent border-b border-transparent hover:border-white/20 focus:border-indigo-500 focus:outline-none py-1 transition-all text-gray-300 font-bold font-sans"
                                                 />
@@ -1131,9 +1315,10 @@ export default function Dashboard() {
                                                         type="number"
                                                         value={item.price}
                                                         onChange={(e) => {
-                                                            const newItems = [...globalItems];
-                                                            newItems[idx].price = parseInt(e.target.value) || 0;
-                                                            setGlobalItems(newItems);
+                                                            const newVal = parseInt(e.target.value) || 0;
+                                                            setGlobalItems(prev => prev.map((it, i) =>
+                                                                i === idx ? { ...it, price: newVal } : it
+                                                            ));
                                                         }}
                                                         className="bg-transparent border-b border-transparent hover:border-white/20 focus:border-indigo-500 focus:outline-none py-1 transition-all w-20 ml-1 text-lg"
                                                     />
@@ -1143,9 +1328,10 @@ export default function Dashboard() {
                                                 <select
                                                     value={item.category}
                                                     onChange={(e) => {
-                                                        const newItems = [...globalItems];
-                                                        newItems[idx].category = e.target.value;
-                                                        setGlobalItems(newItems);
+                                                        const newVal = e.target.value;
+                                                        setGlobalItems(prev => prev.map((it, i) =>
+                                                            i === idx ? { ...it, category: newVal } : it
+                                                        ));
                                                     }}
                                                     className="bg-white/5 text-xs font-bold px-4 py-1.5 rounded-full text-gray-500 border-none focus:outline-none cursor-pointer"
                                                 >
@@ -1158,8 +1344,7 @@ export default function Dashboard() {
                                             <td className="px-10 py-6 text-right">
                                                 <button
                                                     onClick={() => {
-                                                        const newItems = globalItems.filter(i => i.id !== item.id);
-                                                        setGlobalItems(newItems);
+                                                        setGlobalItems(prev => prev.filter(i => i.id !== item.id));
                                                     }}
                                                     className="p-3 bg-red-500/5 text-red-500/40 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all"
                                                 >
@@ -1170,6 +1355,128 @@ export default function Dashboard() {
                                     ))}
                                 </tbody>
                             </table>
+                        </div>
+                    </div>
+                ) : activeTab === "global-notifications" ? (
+                    <div className="max-w-6xl mx-auto space-y-12 animate-in fade-in duration-700">
+                        <div>
+                            <h1 className="text-5xl font-black text-white tracking-tighter mb-4">Tailor Network Broadcasts</h1>
+                            <p className="text-gray-500 text-lg font-medium">Send notifications and alerts to all tailors registered on the network.</p>
+                        </div>
+
+                        <div className="bg-[#0f172a] border border-white/5 p-12 rounded-[3.5rem] shadow-2xl space-y-8">
+                            <h2 className="text-2xl font-black text-white">Create Broadcast</h2>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                <InputField label="Broadcast Title" value={globalTitle} onChange={setGlobalTitle} />
+                                <InputField label="Urgency" value="Standard" onChange={() => { }} />
+                            </div>
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-indigo-400/60 uppercase tracking-widest pl-1">Message Body</label>
+                                <textarea
+                                    className="w-full bg-white/5 border border-white/5 rounded-2xl px-5 py-4 text-white text-sm font-bold focus:outline-none focus:border-indigo-500/50 focus:bg-indigo-500/[0.03] transition-all h-32 resize-none"
+                                    placeholder="Type your message here..."
+                                    value={globalMsg}
+                                    onChange={(e) => setGlobalMsg(e.target.value)}
+                                />
+                            </div>
+                            <button
+                                onClick={() => sendGlobalNotice(globalTitle, globalMsg)}
+                                disabled={sendingNotice || !globalTitle || !globalMsg}
+                                className={`w-full py-5 bg-indigo-600 hover:bg-indigo-500 rounded-2xl text-white font-black text-sm transition-all shadow-xl shadow-indigo-600/20 flex items-center justify-center space-x-3 ${sendingNotice ? 'opacity-50' : ''}`}
+                            >
+                                {sendingNotice ? <ActivityIndicatorIcon /> : <Bell size={20} />}
+                                <span>SEND BROADCAST</span>
+                            </button>
+                        </div>
+
+                        <div className="space-y-6">
+                            <h2 className="text-2xl font-black text-white px-4">Broadcast History</h2>
+                            <div className="space-y-4">
+                                {globalNotifications.map(n => (
+                                    <div key={n.id} className="bg-white/5 border border-white/5 p-8 rounded-[2rem] flex justify-between items-start group hover:bg-white/[0.07] transition-all">
+                                        <div className="space-y-2">
+                                            <div className="flex items-center space-x-3">
+                                                <span className="p-1.5 bg-indigo-500/20 rounded-lg text-indigo-400"><Bell size={14} /></span>
+                                                <h3 className="text-lg font-black text-white">{n.title}</h3>
+                                            </div>
+                                            <p className="text-gray-500 text-sm font-medium">{n.message}</p>
+                                            <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">{n.timestamp ? new Date(n.timestamp).toLocaleString() : 'Just now'}</p>
+                                        </div>
+                                        <button
+                                            onClick={() => deleteNotice('global', n.id)}
+                                            className="p-3 text-red-500/40 hover:text-red-500 transition-all opacity-0 group-hover:opacity-100"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
+                                    </div>
+                                ))}
+                                {globalNotifications.length === 0 && (
+                                    <div className="py-20 bg-white/5 rounded-[2.5rem] border border-dashed border-white/10 text-center text-gray-600 font-bold">
+                                        No broadcast history available.
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                ) : activeTab === "customer-notifications" ? (
+                    <div className="max-w-6xl mx-auto space-y-12 animate-in fade-in duration-700">
+                        <div>
+                            <h1 className="text-5xl font-black text-white tracking-tighter mb-4">Customer Network Broadcaster</h1>
+                            <p className="text-gray-500 text-lg font-medium">Communicate directly with all customers across the entire tailor network.</p>
+                        </div>
+
+                        <div className="bg-[#0f172a] border border-white/5 p-12 rounded-[3.5rem] shadow-2xl space-y-8">
+                            <h2 className="text-2xl font-black text-white">Create Announcement</h2>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                <InputField label="Announcement Subject" value={customerTitle} onChange={setCustomerTitle} />
+                                <InputField label="Recipient Group" value="All Customers" onChange={() => { }} />
+                            </div>
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-indigo-400/60 uppercase tracking-widest pl-1">Message Body</label>
+                                <textarea
+                                    className="w-full bg-white/5 border border-white/5 rounded-2xl px-5 py-4 text-white text-sm font-bold focus:outline-none focus:border-indigo-500/50 focus:bg-indigo-500/[0.03] transition-all h-32 resize-none"
+                                    placeholder="Type your message here..."
+                                    value={customerMsg}
+                                    onChange={(e) => setCustomerMsg(e.target.value)}
+                                />
+                            </div>
+                            <button
+                                onClick={() => sendCustomerNotice(customerTitle, customerMsg)}
+                                disabled={sendingNotice || !customerTitle || !customerMsg}
+                                className={`w-full py-5 bg-emerald-600 hover:bg-emerald-500 rounded-2xl text-white font-black text-sm transition-all shadow-xl shadow-emerald-600/20 flex items-center justify-center space-x-3 ${sendingNotice ? 'opacity-50' : ''}`}
+                            >
+                                {sendingNotice ? <ActivityIndicatorIcon /> : <MessageSquare size={20} />}
+                                <span>SEND ANNOUNCEMENT</span>
+                            </button>
+                        </div>
+
+                        <div className="space-y-6">
+                            <h2 className="text-2xl font-black text-white px-4">Announcement History</h2>
+                            <div className="space-y-4">
+                                {customerNotifications.map(n => (
+                                    <div key={n.id} className="bg-white/5 border border-white/5 p-8 rounded-[2rem] flex justify-between items-start group hover:bg-white/[0.07] transition-all">
+                                        <div className="space-y-2">
+                                            <div className="flex items-center space-x-3">
+                                                <span className="p-1.5 bg-emerald-500/20 rounded-lg text-emerald-400"><MessageSquare size={14} /></span>
+                                                <h3 className="text-lg font-black text-white">{n.title}</h3>
+                                            </div>
+                                            <p className="text-gray-500 text-sm font-medium">{n.message}</p>
+                                            <p className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">{n.timestamp ? new Date(n.timestamp).toLocaleString() : 'Just now'}</p>
+                                        </div>
+                                        <button
+                                            onClick={() => deleteNotice('customer', n.id)}
+                                            className="p-3 text-red-500/40 hover:text-red-500 transition-all opacity-0 group-hover:opacity-100"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
+                                    </div>
+                                ))}
+                                {customerNotifications.length === 0 && (
+                                    <div className="py-20 bg-white/5 rounded-[2.5rem] border border-dashed border-white/10 text-center text-gray-600 font-bold">
+                                        No announcement history available.
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 ) : (
@@ -1191,9 +1498,9 @@ export default function Dashboard() {
                                 <p className="text-gray-600 text-xs mt-4 font-bold uppercase tracking-widest">Nodes across project</p>
                             </div>
                             <div className="bg-[#0f172a]/80 backdrop-blur-xl p-10 rounded-[3rem] border border-white/5 shadow-2xl flex flex-col justify-center">
-                                <p className="text-gray-500 text-xs font-black uppercase tracking-[0.2em] mb-2">Total Load</p>
-                                <p className="text-5xl font-black text-white tracking-tighter">{networkStats.totalOrders}</p>
-                                <p className="text-gray-600 text-xs mt-4 font-bold uppercase tracking-widest">Process volume</p>
+                                <p className="text-gray-500 text-xs font-black uppercase tracking-[0.2em] mb-2">Order Volume</p>
+                                <p className="text-5xl font-black text-white tracking-tighter">{networkStats.totalOrdersCount}</p>
+                                <p className="text-gray-600 text-xs mt-4 font-bold uppercase tracking-widest">Total orders across network</p>
                             </div>
                         </div>
 

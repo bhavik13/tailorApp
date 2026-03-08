@@ -1,9 +1,9 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { initializeAuth, getReactNativePersistence } from 'firebase/auth';
 import { initializeFirestore } from 'firebase/firestore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Replace the following with your app's Firebase project configuration
-// You can find this in your Firebase Console -> Project Settings -> General -> Your apps
 const firebaseConfig = {
   apiKey: "AIzaSyDdElaFXwFY_puPVibOgghWiCOLN2yJ07Y",
   authDomain: "tailor-app-5e29d.firebaseapp.com",
@@ -18,7 +18,11 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
-export const auth = getAuth(app);
+// Initialize Firebase Auth with persistence
+export const auth = initializeAuth(app, {
+  persistence: getReactNativePersistence(AsyncStorage)
+});
+
 export const db = initializeFirestore(app, {
   experimentalForceLongPolling: true,
 });

@@ -5,15 +5,15 @@ import {
   View,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
-  StatusBar
+  Platform
 } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import { useTranslation } from 'react-i18next';
 import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SPACING, SHADOWS, BORDER_RADIUS } from '../constants/theme';
 import { DashboardCard } from '../components/DashboardCard';
-import { getStats, getRecentActivity } from '../utils/database';
+import { getStats, getRecentActivity, getSetting } from '../utils/database';
 import { syncData } from '../services/SyncService';
 import { auth } from '../utils/firebase';
 import { signOut } from 'firebase/auth';
@@ -23,6 +23,7 @@ export default function HomeScreen({ navigation }: any) {
   const { t, i18n } = useTranslation();
   const { showAlert } = useCustomAlert();
 
+  const [tailorName, setTailorName] = useState(t('appName'));
   const [stats, setStats] = useState({
     todayOrders: 0,
     pendingDeliveries: 0,
@@ -34,14 +35,26 @@ export default function HomeScreen({ navigation }: any) {
   const [recentActivities, setRecentActivities] = useState<any[]>([]);
   const [showEarnings, setShowEarnings] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
   const user = auth.currentUser;
+
+  useEffect(() => {
+    getSetting('tailor_name', (name: any) => {
+      if (name) setTailorName(name);
+    });
+
+    const unsubscribe = NetInfo.addEventListener(state => {
+      setIsOffline(!state.isConnected);
+    });
+    return () => unsubscribe();
+  }, []);
 
   useFocusEffect(
     React.useCallback(() => {
-      getStats((data) => {
+      getStats((data: any) => {
         setStats(data);
       });
-      getRecentActivity((data) => {
+      getRecentActivity((data: any) => {
         setRecentActivities(data);
       });
       if (user) handleSync();
@@ -49,10 +62,13 @@ export default function HomeScreen({ navigation }: any) {
   );
 
   const handleSync = async () => {
-    if (!user) return;
+    if (!user || isOffline) return;
     setSyncing(true);
-    await syncData();
-    setSyncing(false);
+    try {
+      await syncData();
+    } finally {
+      setSyncing(false);
+    }
   };
 
   const handleLogout = () => {
@@ -77,23 +93,23 @@ export default function HomeScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+    <View style={styles.container}>
+      {/* Offline Indicator */}
+      {isOffline && (
+        <View style={styles.offlineBanner}>
+          <MaterialCommunityIcons name="cloud-off-outline" size={14} color={COLORS.white} />
+          <Text style={styles.offlineText}>{t('offlineMode') || 'Offline Mode: Sync Disabled'}</Text>
+        </View>
+      )}
 
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.greeting}>{t('appName')}</Text>
-          {user ? (
-            <View style={styles.userBadge}>
-              <MaterialCommunityIcons name="account-circle" size={14} color={COLORS.primary} />
-              <Text style={styles.userEmail} numberOfLines={1}>{user.email}</Text>
-            </View>
-          ) : (
-            <TouchableOpacity onPress={() => navigation.navigate('Login')} style={styles.loginLink}>
-              <Text style={styles.loginLinkText}>Login for Cloud Backup</Text>
-            </TouchableOpacity>
-          )}
+          <Text style={styles.greeting} numberOfLines={1}>{tailorName}</Text>
+          <View style={styles.userBadge}>
+            <MaterialCommunityIcons name="account-circle" size={14} color={COLORS.primary} />
+            <Text style={styles.userEmail} numberOfLines={1}>{user?.email}</Text>
+          </View>
         </View>
         <View style={styles.headerRight}>
           {user && (
@@ -267,7 +283,7 @@ export default function HomeScreen({ navigation }: any) {
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -286,12 +302,25 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  offlineBanner: {
+    backgroundColor: COLORS.textLight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+    gap: 6,
+  },
+  offlineText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontWeight: '600',
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
+    paddingVertical: SPACING.lg, // Increased padding
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
