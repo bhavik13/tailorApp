@@ -1,6 +1,7 @@
 {
   "name": "tailor-app",
   "version": "0.0.1",
+  "main": "index.js",
   "private": true,
   "scripts": {
     "android": "expo run:android",
