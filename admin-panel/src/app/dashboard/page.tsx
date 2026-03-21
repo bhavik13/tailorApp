@@ -86,6 +86,19 @@ const ActivityIndicatorIcon = () => (
     <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
 );
 
+// Utility Component for Forms
+const InputField = ({ label, value, onChange, type = "text" }: { label: string, value: any, onChange: (v: any) => void, type?: string }) => (
+    <div className="space-y-2">
+        <label className="text-[10px] font-black text-indigo-400/60 uppercase tracking-widest pl-1">{label}</label>
+        <input
+            type={type}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-full bg-white/5 border border-white/5 rounded-2xl px-5 py-4 text-white text-sm font-bold focus:outline-none focus:border-indigo-500/50 focus:bg-indigo-500/[0.03] transition-all"
+        />
+    </div>
+);
+
 export default function Dashboard() {
     const [activeTab, setActiveTab] = useState<"tailors" | "global" | "global-notifications" | "customer-notifications">("tailors");
     const [globalItems, setGlobalItems] = useState<ItemConfig[]>([]);
@@ -115,18 +128,7 @@ export default function Dashboard() {
     }>({ isOpen: false, type: null, mode: "add", data: null });
     const router = useRouter();
 
-    // Utility Component for Forms
-    const InputField = ({ label, value, onChange, type = "text" }: { label: string, value: any, onChange: (v: any) => void, type?: string }) => (
-        <div className="space-y-2">
-            <label className="text-[10px] font-black text-indigo-400/60 uppercase tracking-widest pl-1">{label}</label>
-            <input
-                type={type}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                className="w-full bg-white/5 border border-white/5 rounded-2xl px-5 py-4 text-white text-sm font-bold focus:outline-none focus:border-indigo-500/50 focus:bg-indigo-500/[0.03] transition-all"
-            />
-        </div>
-    );
+
 
     useEffect(() => {
         fetchGlobalConfig();

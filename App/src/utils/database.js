@@ -314,10 +314,30 @@ export const updatePaymentStatus = (orderId, paymentStatus) => {
 
 export const markOrderAsPaid = (orderId, totalAmount) => {
   const database = getDb();
-  database.runSync(
-    'UPDATE orders SET advanceAmount = ?, paymentStatus = ? WHERE id = ?;',
-    [totalAmount, 'paid', orderId]
-  );
+
+  // Reconcile payment history sum
+  const historySum = database.getFirstSync('SELECT SUM(amount) as totalPaid FROM payment_history WHERE orderId = ?;', [orderId]);
+  const currentTotalPaid = parseFloat(historySum?.totalPaid || 0);
+  const diff = totalAmount - currentTotalPaid;
+
+  if (diff > 0) {
+    database.runSync(
+      'INSERT INTO payment_history (orderId, amount, date, isSynced) VALUES (?, ?, ?, 0);',
+      [orderId, diff, new Date().toISOString().split('T')[0]]
+    );
+  }
+
+  try {
+    database.runSync(
+      'UPDATE orders SET advanceAmount = ?, paymentStatus = ?, isSynced = 0 WHERE id = ?;',
+      [totalAmount, 'paid', orderId]
+    );
+  } catch(e) {
+    database.runSync(
+      'UPDATE orders SET advanceAmount = ?, paymentStatus = ? WHERE id = ?;',
+      [totalAmount, 'paid', orderId]
+    );
+  }
 };
 
 export const getCustomerOrders = (customerId, callback) => {
@@ -345,10 +365,30 @@ export const getPayments = (callback) => {
 
 export const updateOrder = (orderId, totalAmount, advanceAmount, deliveryDate, status, paymentStatus, notes, paymentType, items = []) => {
   const database = getDb();
-  database.runSync(
-    'UPDATE orders SET totalAmount = ?, advanceAmount = ?, deliveryDate = ?, status = ?, paymentStatus = ?, notes = ?, paymentType = ? WHERE id = ?;',
-    [totalAmount, advanceAmount, deliveryDate, status, paymentStatus, notes, paymentType, orderId]
-  );
+  
+  // Reconcile payment history sum for edits where type was changed (jama <-> baki)
+  const historySum = database.getFirstSync('SELECT SUM(amount) as totalPaid FROM payment_history WHERE orderId = ?;', [orderId]);
+  const currentTotalPaid = parseFloat(historySum?.totalPaid || 0);
+  const diff = advanceAmount - currentTotalPaid;
+
+  if (diff !== 0) {
+    database.runSync(
+      'INSERT INTO payment_history (orderId, amount, date, isSynced) VALUES (?, ?, ?, 0);',
+      [orderId, diff, new Date().toISOString().split('T')[0]]
+    );
+  }
+
+  try {
+    database.runSync(
+      'UPDATE orders SET totalAmount = ?, advanceAmount = ?, deliveryDate = ?, status = ?, paymentStatus = ?, notes = ?, paymentType = ?, isSynced = 0 WHERE id = ?;',
+      [totalAmount, advanceAmount, deliveryDate, status, paymentStatus, notes, paymentType, orderId]
+    );
+  } catch(e) {
+    database.runSync(
+      'UPDATE orders SET totalAmount = ?, advanceAmount = ?, deliveryDate = ?, status = ?, paymentStatus = ?, notes = ?, paymentType = ? WHERE id = ?;',
+      [totalAmount, advanceAmount, deliveryDate, status, paymentStatus, notes, paymentType, orderId]
+    );
+  }
   
   // Update order items: simpler to delete and re-insert for now
   database.runSync('DELETE FROM order_items WHERE orderId = ?;', [orderId]);

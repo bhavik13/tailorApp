@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { db } from '../utils/firebase';
 
 // Configure notification behavior
 Notifications.setNotificationHandler({
@@ -90,4 +92,30 @@ export const cancelOrderNotifications = async (orderId: number) => {
     // This is tricky with local notifications without storing IDs, 
     // but we can filter scheduled ones if needed.
     // For now we just schedule. 
+};
+
+export const listenForBroadcasts = () => {
+    const now = new Date().toISOString();
+    const qGlobal = query(collection(db, 'global_notifications'), where('timestamp', '>=', now));
+    
+    const unsubGlobal = onSnapshot(qGlobal, (snapshot) => {
+        snapshot.docChanges().forEach((change) => {
+            if (change.type === 'added') {
+                const data = change.doc.data();
+                // Avoid spam on initial load if query is imprecise
+                if (data.timestamp >= now) {
+                    Notifications.scheduleNotificationAsync({
+                        content: {
+                            title: `📢 ${data.title || 'Broadcast'}`,
+                            body: data.message,
+                            sound: true,
+                        },
+                        trigger: null,
+                    });
+                }
+            }
+        });
+    });
+
+    return unsubGlobal;
 };

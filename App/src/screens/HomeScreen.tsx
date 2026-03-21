@@ -5,7 +5,8 @@ import {
   View,
   ScrollView,
   TouchableOpacity,
-  Platform
+  Platform,
+  ActivityIndicator
 } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { useTranslation } from 'react-i18next';
@@ -65,10 +66,10 @@ export default function HomeScreen({ navigation }: any) {
     if (!user || isOffline) return;
     setSyncing(true);
     try {
-      // First download any data from Firebase (especially important on fresh login)
-      await downloadData();
-      // Then sync any local changes back to Firebase
+      // First sync any local changes back to Firebase (preserve offline work)
       await syncData();
+      // Then download any data from Firebase
+      await downloadData();
       // Refresh stats after syncing
       getStats((data: any) => setStats(data));
       getRecentActivity((data: any) => setRecentActivities(data));
@@ -125,6 +126,14 @@ export default function HomeScreen({ navigation }: any) {
         <View style={styles.offlineBanner}>
           <MaterialCommunityIcons name="cloud-off-outline" size={14} color={COLORS.white} />
           <Text style={styles.offlineText}>{t('offlineMode') || 'Offline Mode: Sync Disabled'}</Text>
+        </View>
+      )}
+
+      {/* Syncing Banner */}
+      {syncing && (
+        <View style={styles.syncBanner}>
+          <ActivityIndicator size="small" color={COLORS.primary} style={{ marginRight: 8 }} />
+          <Text style={styles.syncText}>{t('syncingData') || 'Syncing cloud data...'}</Text>
         </View>
       )}
 
@@ -340,6 +349,18 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: 12,
     fontWeight: '600',
+  },
+  syncBanner: {
+    backgroundColor: COLORS.primary + '15',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+  },
+  syncText: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   header: {
     flexDirection: 'row',

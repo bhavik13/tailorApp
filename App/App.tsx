@@ -12,6 +12,7 @@ import CustomerProfileScreen from './src/screens/CustomerProfileScreen';
 import MeasurementListScreen from './src/screens/MeasurementListScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import { initDb, closeDb } from './src/utils/database';
+import { listenForBroadcasts, requestNotificationPermissions } from './src/services/NotificationService';
 import { auth, db } from './src/utils/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -40,11 +41,18 @@ export default function App() {
 
   useEffect(() => {
     let statusUnsubscribe: () => void;
+    let broadcastUnsubscribe: () => void;
+
+    // Ask for permissions
+    requestNotificationPermissions();
 
     const authUnsubscribe = onAuthStateChanged(auth, (u) => {
       if (u) {
         // Initialize User Specific Database
         initDb(u.uid);
+        
+        // Start listening to global notifications
+        broadcastUnsubscribe = listenForBroadcasts();
 
         // Real-time status check (Firestore might fail offline)
         statusUnsubscribe = onSnapshot(doc(db, 'users', u.uid), (docSnap) => {
@@ -61,6 +69,7 @@ export default function App() {
         });
       } else {
         if (statusUnsubscribe) statusUnsubscribe();
+        if (broadcastUnsubscribe) broadcastUnsubscribe();
         closeDb();
         setAccountStatus('active');
       }
@@ -71,6 +80,7 @@ export default function App() {
     return () => {
       authUnsubscribe();
       if (statusUnsubscribe) statusUnsubscribe();
+      if (broadcastUnsubscribe) broadcastUnsubscribe();
     };
   }, []);
 
