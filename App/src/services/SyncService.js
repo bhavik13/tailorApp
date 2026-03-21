@@ -108,13 +108,13 @@ export const syncData = async () => {
         // 4. Fetch Config (User specific first, then global)
         const userConfigSnap = await getDoc(doc(firestore, 'users', user.uid, 'config', 'default_config'));
         if (userConfigSnap.exists()) {
-            const remoteItems = userConfigSnap.data().items;
+            const remoteItems = userConfigSnap.data().items || [];
             localDb.runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['global_items', JSON.stringify(remoteItems)]);
             console.log('User-specific items synced!');
         } else {
             const configSnap = await getDoc(doc(firestore, 'global_settings', 'default_config'));
             if (configSnap.exists()) {
-                const remoteItems = configSnap.data().items;
+                const remoteItems = configSnap.data().items || [];
                 localDb.runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['global_items', JSON.stringify(remoteItems)]);
                 console.log('Global items synced!');
             }

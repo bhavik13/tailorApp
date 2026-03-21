@@ -58,23 +58,44 @@ export default function HomeScreen({ navigation }: any) {
       getRecentActivity((data: any) => {
         setRecentActivities(data);
       });
-      if (user) handleSync();
+      if (user) {
+         import('../utils/database').then(({ getSetting }) => {
+            getSetting('has_synced_once', (val: any) => {
+                if (val !== true && val !== 'true') {
+                    handleSync(true);
+                } else {
+                    // Do background sync without blocking UI
+                    handleSync(false);
+                }
+            });
+         });
+      }
     }, [user])
   );
 
-  const handleSync = async () => {
+  const handleSync = async (showUI: boolean = true) => {
     if (!user || isOffline) return;
-    setSyncing(true);
+    if (showUI) setSyncing(true);
     try {
       // First sync any local changes back to Firebase (preserve offline work)
       await syncData();
       // Then download any data from Firebase
       await downloadData();
+      
+      if (showUI) {
+        // Mark initial sync complete
+        import('../utils/database').then(({ setSetting }) => {
+            setSetting('has_synced_once', true);
+        });
+      }
+
       // Refresh stats after syncing
-      getStats((data: any) => setStats(data));
-      getRecentActivity((data: any) => setRecentActivities(data));
+      import('../utils/database').then(({ getStats, getRecentActivity }) => {
+         getStats((data: any) => setStats(data));
+         getRecentActivity((data: any) => setRecentActivities(data));
+      });
     } finally {
-      setSyncing(false);
+      if (showUI) setSyncing(false);
     }
   };
 
@@ -87,7 +108,7 @@ export default function HomeScreen({ navigation }: any) {
         icon: 'alert',
         iconColor: COLORS.warning,
         buttons: [
-          { text: t('syncNow') || 'Sync Now', onPress: handleSync },
+          { text: t('syncNow') || 'Sync Now', onPress: () => handleSync(true) },
           {
             text: t('logoutAnyway') || 'Logout Anyway',
             style: 'destructive',
@@ -151,7 +172,7 @@ export default function HomeScreen({ navigation }: any) {
             <>
               <TouchableOpacity
                 style={[styles.syncButton, syncing && styles.syncing]}
-                onPress={handleSync}
+                onPress={() => handleSync(true)}
                 disabled={syncing}
               >
                 <MaterialCommunityIcons

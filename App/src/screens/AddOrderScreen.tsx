@@ -894,7 +894,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#FFF8E1',
     },
     itemNameCol: {
-        flex: 3.5,
+        flex: 3,
     },
     itemNameInput: {
         fontSize: 15,
@@ -906,7 +906,7 @@ const styles = StyleSheet.create({
         color: COLORS.primary,
     },
     priceCol: {
-        flex: 1.5,
+        flex: 1.8,
         alignItems: 'center',
     },
     priceInputWrapper: {
@@ -929,33 +929,33 @@ const styles = StyleSheet.create({
         padding: 0,
     },
     qtyCol: {
-        flex: 2,
+        flex: 2.2,
         alignItems: 'center',
     },
     qtyColHeader: {
-        flex: 2,
-        textAlign: 'center',
+        flex: 2.2,
+        alignItems: 'center',
     },
     qtyContainer: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: '#F5F5F5',
         borderRadius: 20,
-        padding: 4,
+        padding: 2,
     },
     qtyBtn: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: 25,
+        height: 25,
+        borderRadius: 13,
         backgroundColor: COLORS.white,
         justifyContent: 'center',
         alignItems: 'center',
         ...SHADOWS.soft,
     },
     qtyText: {
-        fontSize: 15,
+        fontSize: 14,
         fontWeight: 'bold',
-        marginHorizontal: 10,
+        marginHorizontal: 6,
         minWidth: 16,
         textAlign: 'center',
         color: COLORS.text,
