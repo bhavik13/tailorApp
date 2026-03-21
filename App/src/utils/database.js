@@ -9,19 +9,25 @@ export const initDb = (uid) => {
         // We don't necessarily need to close() as SQLite manages this well in Expo, 
         // but re-setting the pointer is crucial.
         console.log('Switching database to:', dbName);
+        db.closeSync();
     } catch (e) {}
   }
-  db = SQLite.openDatabaseSync(dbName);
+  db = SQLite.openDatabaseSync(dbName, { useNewConnection: true });
   createTables();
 };
 
 export const closeDb = () => {
+    if (db) {
+        try {
+            db.closeSync();
+        } catch (e) {}
+    }
     db = null;
 };
 
 export const getDb = () => {
     if (!db) {
-        db = SQLite.openDatabaseSync('tailor.db');
+        db = SQLite.openDatabaseSync('tailor.db', { useNewConnection: true });
         createTables();
     }
     return db;
@@ -176,23 +182,36 @@ export const addPaymentRecord = (orderId, amount, date) => {
   const database = getDb();
   
   // 1. Get current order state
-  const order = database.getFirstSync('SELECT totalAmount, advanceAmount FROM orders WHERE id = ?;', [orderId]);
+  const order = database.getFirstSync('SELECT totalAmount FROM orders WHERE id = ?;', [orderId]);
   if (!order) return;
 
-  const newAdvance = order.advanceAmount + amount;
-  const newStatus = newAdvance >= order.totalAmount ? 'paid' : (newAdvance > 0 ? 'partial' : 'unpaid');
+  const parsedAmount = parseFloat(amount || 0);
 
-  // 2. Update order's advanceAmount and status
-  database.runSync(
-    'UPDATE orders SET advanceAmount = ?, paymentStatus = ?, isSynced = 0 WHERE id = ?;',
-    [newAdvance, newStatus, orderId]
-  );
-
-  // 3. Record the transaction
+  // 2. Record the transaction first
   database.runSync(
     'INSERT INTO payment_history (orderId, amount, date, isSynced) VALUES (?, ?, ?, 0);',
-    [orderId, amount, date || new Date().toISOString().split('T')[0]]
+    [orderId, parsedAmount, date || new Date().toISOString().split('T')[0]]
   );
+
+  // 3. Sum up the real advance amount from history to fix any past corruption or desyncs!
+  const historySum = database.getFirstSync('SELECT SUM(amount) as totalPaid FROM payment_history WHERE orderId = ?;', [orderId]);
+  const newAdvance = parseFloat(historySum?.totalPaid || 0);
+  const currentTotal = parseFloat(order.totalAmount || 0);
+  const newStatus = newAdvance >= currentTotal ? 'paid' : (newAdvance > 0 ? 'partial' : 'unpaid');
+
+  // 4. Force Update order's advanceAmount and status
+  try {
+    database.runSync(
+      'UPDATE orders SET advanceAmount = ?, paymentStatus = ?, isSynced = 0 WHERE id = ?;',
+      [newAdvance, newStatus, orderId]
+    );
+  } catch (e) {
+    console.warn("Fallback update: isSynced column may be missing on orders table", e);
+    database.runSync(
+      'UPDATE orders SET advanceAmount = ?, paymentStatus = ? WHERE id = ?;',
+      [newAdvance, newStatus, orderId]
+    );
+  }
 };
 
 export const getPaymentHistory = (orderId, callback) => {
@@ -450,5 +469,19 @@ export const setSetting = (key, value) => {
     );
   } catch (e) {
     console.error('Error setting setting:', e);
+  }
+};
+
+export const hasUnsyncedData = () => {
+  const database = getDb();
+  try {
+    const c = database.getFirstSync('SELECT COUNT(*) as count FROM customers WHERE isSynced = 0').count;
+    const o = database.getFirstSync('SELECT COUNT(*) as count FROM orders WHERE isSynced = 0').count;
+    const m = database.getFirstSync('SELECT COUNT(*) as count FROM measurements WHERE isSynced = 0').count;
+    const p = database.getFirstSync('SELECT COUNT(*) as count FROM payment_history WHERE isSynced = 0').count;
+    return (c + o + m + p) > 0;
+  } catch (error) {
+    console.error('Error checking unsynced data:', error);
+    return false;
   }
 };

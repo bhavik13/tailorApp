@@ -66,7 +66,9 @@ export default function OrderScreen({ navigation }: any) {
     const statuses = ['pending', 'stitching', 'ready', 'delivered'];
     const currentIndex = statuses.indexOf(item.status);
     const nextStatus = statuses[(currentIndex + 1) % statuses.length];
-    const balance = item.totalAmount - item.advanceAmount;
+    const total = parseFloat(item.totalAmount || 0);
+    const advance = parseFloat(item.advanceAmount || 0);
+    const balance = total - advance;
 
     showAlert({
       title: t('updateStatus'),
@@ -203,22 +205,15 @@ const StatusBadge = ({ status }: { status: string }) => {
 
 const PaymentBadge = ({ item }: { item: any }) => {
   const { t } = useTranslation();
-  const balance = item.totalAmount - item.advanceAmount;
+  const status = item.paymentStatus || 'unpaid';
 
-  let label = 'unpaid';
   let color = COLORS.error;
-
-  if (balance <= 0) {
-    label = 'paid';
-    color = COLORS.success;
-  } else if (item.advanceAmount > 0) {
-    label = 'partial';
-    color = COLORS.warning;
-  }
+  if (status === 'paid') color = COLORS.success;
+  else if (status === 'partial') color = COLORS.warning;
 
   return (
     <View style={[styles.paymentBadge, { borderColor: color }]}>
-      <Text style={[styles.paymentBadgeText, { color: color }]}>{t(label).toUpperCase()}</Text>
+      <Text style={[styles.paymentBadgeText, { color: color }]}>{t(status).toUpperCase()}</Text>
     </View>
   );
 };

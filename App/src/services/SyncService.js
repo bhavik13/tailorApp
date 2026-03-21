@@ -37,8 +37,12 @@ export const syncData = async () => {
             }
         }
 
-        // Save name localy
+        // Save name and upiId locally
         localDb.runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['tailor_name', JSON.stringify(currentTailorName)]);
+        if (userSnap.exists()) {
+            const remoteUpi = userSnap.data().upiId || '';
+            localDb.runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['upi_id', JSON.stringify(remoteUpi)]);
+        }
 
         await setDoc(userDocRef, {
             email: user.email,
@@ -129,8 +133,67 @@ export const downloadData = async () => {
     const localDb = getDb();
 
     try {
-        // This would be for full recovery if user loses phone
-        // Implementation omitted for brevity but can be added if needed
+        console.log('Starting Download...');
+        
+        const userDocRef = doc(firestore, 'users', user.uid);
+        const userSnap = await getDoc(userDocRef);
+        if (userSnap.exists()) {
+            const remoteUpi = userSnap.data().upiId || '';
+            localDb.runSync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['upi_id', JSON.stringify(remoteUpi)]);
+        }
+
+        // 1. Download Customers
+        const customersSnap = await getDocs(collection(firestore, `users/${user.uid}/customers`));
+        customersSnap.forEach(doc => {
+            const data = doc.data();
+            localDb.runSync(
+                'INSERT OR REPLACE INTO customers (id, name, contact, address, notes, createdAt, isSynced) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [data.id ?? null, data.name ?? null, data.contact ?? null, data.address ?? null, data.notes ?? null, data.createdAt ?? null, 1]
+            );
+        });
+
+        // 2. Download Measurements
+        const measurementsSnap = await getDocs(collection(firestore, `users/${user.uid}/measurements`));
+        measurementsSnap.forEach(doc => {
+            const data = doc.data();
+            localDb.runSync(
+                'INSERT OR REPLACE INTO measurements (id, customerId, outfitType, data, photoUri, measuredBy, date, isSynced) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [data.id ?? null, data.customerId ?? null, data.outfitType ?? null, data.data ? JSON.stringify(data.data) : null, data.photoUri ?? null, data.measuredBy ?? null, data.date ?? null, 1]
+            );
+        });
+
+        // 3. Download Orders
+        const ordersSnap = await getDocs(collection(firestore, `users/${user.uid}/orders`));
+        ordersSnap.forEach(doc => {
+            const data = doc.data();
+            localDb.runSync(
+                'INSERT OR REPLACE INTO orders (id, customerId, orderDate, deliveryDate, totalAmount, advanceAmount, status, paymentStatus, paymentType, notes, isSynced) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [data.id ?? null, data.customerId ?? null, data.orderDate ?? null, data.deliveryDate ?? null, data.totalAmount ?? null, data.advanceAmount ?? null, data.status ?? null, data.paymentStatus ?? null, data.paymentType ?? null, data.notes ?? null, 1]
+            );
+            
+            // Order Items
+            if (data.items) {
+                localDb.runSync('DELETE FROM order_items WHERE orderId = ?', [data.id ?? null]);
+                data.items.forEach(item => {
+                    localDb.runSync(
+                        'INSERT INTO order_items (orderId, category, itemName, itemNameKey, categoryKey, price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        [data.id ?? null, item.category ?? null, item.itemName ?? null, item.itemNameKey ?? null, item.categoryKey ?? null, item.price ?? null, item.quantity ?? null]
+                    );
+                });
+            }
+        });
+
+        // 4. Download Payments
+        const paymentsSnap = await getDocs(collection(firestore, `users/${user.uid}/payments`));
+        paymentsSnap.forEach(doc => {
+            const data = doc.data();
+            localDb.runSync(
+                'INSERT OR REPLACE INTO payment_history (id, orderId, amount, date, isSynced) VALUES (?, ?, ?, ?, ?)',
+                [data.id ?? null, data.orderId ?? null, data.amount ?? null, data.date ?? null, 1]
+            );
+        });
+        
+        console.log('Download Complete!');
     } catch (error) {
         console.error('Download Error:', error);
     }

@@ -106,21 +106,20 @@ export default function PaymentScreen({ navigation }: any) {
 
     const filteredPayments = payments.filter((p) => {
         if (filter === 'all') return true;
-        const balance = p.totalAmount - p.advanceAmount;
-        const currentStatus = balance <= 0 ? 'paid' : (p.advanceAmount > 0 ? 'partial' : 'unpaid');
-        return currentStatus === filter;
+        return p.paymentStatus === filter;
     });
 
     const getPaymentStatusColor = (item: any) => {
-        const balance = item.totalAmount - item.advanceAmount;
-        if (balance <= 0) return COLORS.success;
-        if (item.advanceAmount > 0) return COLORS.warning;
+        if (item.paymentStatus === 'paid') return COLORS.success;
+        if (item.paymentStatus === 'partial') return COLORS.warning;
         return COLORS.error;
     };
 
     const renderPaymentItem = ({ item }: { item: any }) => {
-        const balance = item.totalAmount - item.advanceAmount;
-        const status = balance <= 0 ? 'paid' : (item.advanceAmount > 0 ? 'partial' : 'unpaid');
+        const total = parseFloat(item.totalAmount || 0);
+        const advance = parseFloat(item.advanceAmount || 0);
+        const balance = total - advance;
+        const status = item.paymentStatus || 'unpaid';
 
         return (
             <View style={[styles.card, SHADOWS.soft]}>
@@ -221,7 +220,7 @@ export default function PaymentScreen({ navigation }: any) {
             <View style={styles.statsOverview}>
                 <View style={[styles.statBox, { backgroundColor: COLORS.success + '10', borderColor: COLORS.success + '30' }]}>
                     <Text style={[styles.statLabel, { color: COLORS.success }]}>{t('totalDues')}</Text>
-                    <Text style={[styles.statValue, { color: COLORS.success }]}>₹{payments.reduce((acc, curr) => acc + (curr.totalAmount - curr.advanceAmount), 0)}</Text>
+                    <Text style={[styles.statValue, { color: COLORS.success }]}>₹{payments.reduce((acc, curr) => acc + (parseFloat(curr.totalAmount || 0) - parseFloat(curr.advanceAmount || 0)), 0)}</Text>
                 </View>
             </View>
 

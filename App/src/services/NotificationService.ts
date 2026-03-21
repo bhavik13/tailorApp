@@ -53,7 +53,7 @@ export const scheduleDeliveryNotification = async (orderId: number, customerName
                     body: `Order #${orderId} for ${customerName} is due tomorrow!`,
                     data: { orderId },
                 },
-                trigger: { date: oneDayBefore, type: 'date' } as any,
+                trigger: oneDayBefore as any,
             });
         }
 
@@ -68,9 +68,19 @@ export const scheduleDeliveryNotification = async (orderId: number, customerName
                     body: `Order #${orderId} for ${customerName} is due today.`,
                     data: { orderId },
                 },
-                trigger: { date: onDeliveryDay, type: 'date' } as any,
+                trigger: onDeliveryDay as any,
             });
         }
+
+        // 3. Immediate Confirmation Notification
+        await Notifications.scheduleNotificationAsync({
+            content: {
+                title: 'Order Scheduled! ✂️',
+                body: `Your order #${orderId} for ${customerName} has been saved and reminders are set.`,
+                data: { orderId },
+            },
+            trigger: null, // triggers immediately
+        });
     } catch (error) {
         console.error('Error scheduling notification:', error);
     }

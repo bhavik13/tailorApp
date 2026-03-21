@@ -54,7 +54,9 @@ export default function CustomerProfileScreen({ route, navigation }: any) {
     );
 
     const handleMarkAsPaid = (item: any) => {
-        const balance = item.totalAmount - item.advanceAmount;
+        const total = parseFloat(item.totalAmount || 0);
+        const advance = parseFloat(item.advanceAmount || 0);
+        const balance = total - advance;
         showAlert({
             title: t('markAsPaid'),
             message: `${t('confirmFullPayment')} ₹${balance} ${t('for')} ${customer?.name}?`,
@@ -87,7 +89,9 @@ export default function CustomerProfileScreen({ route, navigation }: any) {
             return;
         }
 
-        const balance = selectedOrder.totalAmount - selectedOrder.advanceAmount;
+        const total = parseFloat(selectedOrder.totalAmount || 0);
+        const advance = parseFloat(selectedOrder.advanceAmount || 0);
+        const balance = total - advance;
         if (amount > balance) {
             showAlert({ title: t('error'), message: 'Amount exceeds balance' });
             return;
@@ -100,8 +104,12 @@ export default function CustomerProfileScreen({ route, navigation }: any) {
 
     const viewHistory = (item: any) => {
         getPaymentHistory(item.id, (data) => {
+            const totalPaid = data.reduce((sum: number, h: any) => sum + parseFloat(h.amount || 0), 0);
             setOrderHistory(data);
-            setSelectedOrder(item);
+            setSelectedOrder({ 
+                ...item, 
+                advanceAmount: totalPaid > 0 ? totalPaid : parseFloat(item.advanceAmount || 0)
+            });
             setShowHistoryModal(true);
         });
     };
@@ -116,27 +124,23 @@ export default function CustomerProfileScreen({ route, navigation }: any) {
     };
 
     const PaymentBadge = ({ item }: { item: any }) => {
-        const balance = item.totalAmount - item.advanceAmount;
-        let label = 'unpaid';
+        const status = item.paymentStatus || 'unpaid';
+        
         let color = COLORS.error;
-
-        if (balance <= 0) {
-            label = 'paid';
-            color = COLORS.success;
-        } else if (item.advanceAmount > 0) {
-            label = 'partial';
-            color = COLORS.warning;
-        }
+        if (status === 'paid') color = COLORS.success;
+        else if (status === 'partial') color = COLORS.warning;
 
         return (
             <View style={[styles.paymentBadge, { borderColor: color }]}>
-                <Text style={[styles.paymentBadgeText, { color: color }]}>{t(label).toUpperCase()}</Text>
+                <Text style={[styles.paymentBadgeText, { color: color }]}>{t(status).toUpperCase()}</Text>
             </View>
         );
     };
 
     const renderOrderItem = ({ item }: { item: any }) => {
-        const balance = item.totalAmount - item.advanceAmount;
+        const total = parseFloat(item.totalAmount || 0);
+        const advance = parseFloat(item.advanceAmount || 0);
+        const balance = total - advance;
 
         return (
             <View style={[styles.card, SHADOWS.soft]}>
@@ -155,7 +159,17 @@ export default function CustomerProfileScreen({ route, navigation }: any) {
                                     iconColor: '#E91E63',
                                     buttons: [
                                         { text: t('cancel'), style: 'cancel' },
-                                        { text: t('ok'), onPress: () => generateInvoicePDF(customer, item) }
+                                        { 
+                                            text: t('ok'), 
+                                            onPress: () => {
+                                                import('../utils/database').then(({ getOrderItems }) => {
+                                                    getOrderItems(item.id, (orderItems) => {
+                                                        const orderData = { ...item, items: orderItems };
+                                                        generateInvoicePDF(customer, orderData);
+                                                    });
+                                                });
+                                            } 
+                                        }
                                     ]
                                 });
                             }}
@@ -416,7 +430,7 @@ export default function CustomerProfileScreen({ route, navigation }: any) {
                             </View>
                             <View style={styles.summaryRow}>
                                 <Text>{t('due')}:</Text>
-                                <Text style={[styles.summaryValue, { color: COLORS.error }]}>₹{(selectedOrder?.totalAmount || 0) - (selectedOrder?.advanceAmount || 0)}</Text>
+                                <Text style={[styles.summaryValue, { color: COLORS.error }]}>₹{parseFloat(selectedOrder?.totalAmount || 0) - parseFloat(selectedOrder?.advanceAmount || 0)}</Text>
                             </View>
                         </View>
                     </View>

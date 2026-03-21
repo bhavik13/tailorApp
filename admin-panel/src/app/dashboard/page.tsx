@@ -49,6 +49,7 @@ interface Tailor {
     name: string;
     email: string;
     status: 'active' | 'suspended' | 'pending';
+    upiId?: string;
     stats?: {
         totalCustomers: number;
         totalOrders: number;
@@ -237,6 +238,7 @@ export default function Dashboard() {
                     status: (data.status || 'active') as Tailor['status'],
                     name: data.name || data.email?.split('@')[0] || 'Unknown',
                     email: data.email || 'No email',
+                    upiId: data.upiId || '',
                     stats: data.stats || { totalCustomers: 0, totalOrders: 0, totalEarnings: 0, totalMeasurements: 0 }
                 });
             });
@@ -271,6 +273,7 @@ export default function Dashboard() {
                     ...tailor,
                     status: (freshData.status || 'active') as Tailor['status'],
                     name: freshData.name || freshData.email?.split('@')[0] || 'Unknown',
+                    upiId: freshData.upiId || '',
                     stats: freshData.stats || { totalCustomers: 0, totalOrders: 0, totalEarnings: 0, totalMeasurements: 0 }
                 };
                 setSelectedTailor(freshTailor);
@@ -787,6 +790,40 @@ export default function Dashboard() {
                                         </div>
                                     </div>
                                 )}
+                                
+                                <div className="bg-[#0f172a] border border-white/5 rounded-[3rem] p-10 shadow-2xl">
+                                    <h3 className="text-xl font-black text-white mb-6 flex items-center">
+                                        <Activity size={20} className="mr-3 text-indigo-400" />
+                                        Tailor Configuration
+                                    </h3>
+                                    <div className="flex items-end space-x-4">
+                                        <div className="flex-1">
+                                            <InputField 
+                                                label="UPI ID (for payments)" 
+                                                value={selectedTailor.upiId || ""} 
+                                                onChange={(v) => setSelectedTailor({...selectedTailor, upiId: v})} 
+                                            />
+                                        </div>
+                                        <button
+                                            disabled={savingConfig}
+                                            onClick={async () => {
+                                                setSavingConfig(true);
+                                                try {
+                                                    const { updateDoc, doc: fsDoc } = await import('firebase/firestore');
+                                                    await updateDoc(fsDoc(db, "users", selectedTailor.id), { upiId: selectedTailor.upiId || "" });
+                                                    alert("UPI ID updated successfully!");
+                                                } catch(e) {
+                                                    alert("Error updating UPI ID");
+                                                } finally {
+                                                    setSavingConfig(false);
+                                                }
+                                            }}
+                                            className="px-6 py-4 bg-indigo-600 hover:bg-indigo-500 rounded-2xl text-xs font-black text-white transition-all shadow-xl"
+                                        >
+                                            {savingConfig ? 'SAVING...' : 'SAVE UPI'}
+                                        </button>
+                                    </div>
+                                </div>
 
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                                     <div className="bg-[#0f172a] border border-white/5 rounded-[3rem] p-10 shadow-2xl">

@@ -3,9 +3,14 @@ import * as Sharing from 'expo-sharing';
 import { COLORS } from '../constants/theme';
 import i18n from '../i18n';
 
+import { getSetting } from './database';
+
 export const generateInvoicePDF = async (customer: any, order: any) => {
   const balance = order.totalAmount - order.advanceAmount;
   const appName = i18n.t('appName').toUpperCase();
+  const upiId = await new Promise((resolve) => {
+    getSetting('upi_id', (val: any) => resolve(val || ''));
+  });
 
   const html = `
     <html>
@@ -64,6 +69,7 @@ export const generateInvoicePDF = async (customer: any, order: any) => {
               <thead>
                 <tr style="background-color: #f8f9fa; border-bottom: 2px solid ${COLORS.primary};">
                   <th style="padding: 10px; text-align: left;">Item</th>
+                  <th style="padding: 10px; text-align: left;">Category</th>
                   <th style="padding: 10px; text-align: center;">Price</th>
                   <th style="padding: 10px; text-align: center;">Qty</th>
                   <th style="padding: 10px; text-align: right;">Amount</th>
@@ -73,6 +79,7 @@ export const generateInvoicePDF = async (customer: any, order: any) => {
                 ${order.items.map((item: any) => `
                   <tr style="border-bottom: 1px solid #eee;">
                     <td style="padding: 10px;">${item.itemName}</td>
+                    <td style="padding: 10px;">${item.category || (item.categoryKey ? i18n.t(item.categoryKey) : '') || '-'}</td>
                     <td style="padding: 10px; text-align: center;">₹${item.price}</td>
                     <td style="padding: 10px; text-align: center;">${item.quantity}</td>
                     <td style="padding: 10px; text-align: right;">₹${(item.price * item.quantity).toFixed(2)}</td>
@@ -88,9 +95,16 @@ export const generateInvoicePDF = async (customer: any, order: any) => {
               <div class="label">Total Amount:</div>
               <div class="value">₹${order.totalAmount.toFixed(2)}</div>
             </div>
+            ${order.advanceAmount > 0 && order.advanceAmount < order.totalAmount ? `
             <div class="row">
-              <div class="label">Payment Type:</div>
-              <div class="value">${order.paymentType === 'jama' ? 'Paid / Deposited' : 'Pending'}</div>
+              <div class="label" style="color: #ed6c02;">Partial Payment:</div>
+              <div class="value" style="color: #ed6c02;">₹${order.advanceAmount.toFixed(2)}</div>
+            </div>` : ''}
+            <div class="row">
+              <div class="label">Payment Status:</div>
+              <div class="value">
+                ${order.advanceAmount >= order.totalAmount && order.totalAmount > 0 ? `<b>Paid</b> (${order.paymentType === 'jama' ? 'Deposited' : 'Cash/UPI'})` : (order.advanceAmount > 0 ? 'Partially Paid' : 'Pending')}
+              </div>
             </div>
             <div class="row">
               <div class="label">Advance Paid:</div>
@@ -102,6 +116,18 @@ export const generateInvoicePDF = async (customer: any, order: any) => {
             </div>
           </div>
         </div>
+
+        ${balance > 0 && upiId ? `
+        <div style="margin-top: 30px; text-align: center; border-top: 1px solid #eee; padding-top: 20px;">
+          <p style="font-weight: bold; font-size: 16px; margin-bottom: 10px;">Scan to Pay via UPI</p>
+          <img src="https://quickchart.io/qr?text=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=${encodeURIComponent(appName)}&am=${balance.toFixed(2)}&cu=INR`)}&size=150" alt="UPI QR Code" style="width: 150px; height: 150px; border: 1px solid #ddd; padding: 5px; border-radius: 8px;" />
+          <p style="margin-top: 15px;">
+            <a href="upi://pay?pa=${upiId}&pn=${encodeURIComponent(appName)}&am=${balance.toFixed(2)}&cu=INR" style="color: ${COLORS.primary}; text-decoration: none; font-weight: bold; padding: 10px 20px; border: 1px solid ${COLORS.primary}; border-radius: 5px; display: inline-block;">
+              Click Here to Pay
+            </a>
+          </p>
+        </div>
+        ` : ''}
 
         <div class="footer">
           Thank you for choosing ${appName}!<br/>

@@ -283,7 +283,7 @@ export default function AddOrderScreen({ route, navigation }: any) {
             return;
         }
 
-        const advanceAmount = paymentType === 'jama' ? totalAmount : 0;
+        let advanceAmount = paymentType === 'jama' ? totalAmount : (editData ? parseFloat(editData.advanceAmount || 0) : 0);
         const paymentStatus = (advanceAmount >= totalAmount) ? 'paid' : (advanceAmount > 0 ? 'partial' : 'unpaid');
 
         const onSaveSuccess = (orderId: number) => {

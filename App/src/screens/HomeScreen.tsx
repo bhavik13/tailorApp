@@ -13,8 +13,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SPACING, SHADOWS, BORDER_RADIUS } from '../constants/theme';
 import { DashboardCard } from '../components/DashboardCard';
-import { getStats, getRecentActivity, getSetting } from '../utils/database';
-import { syncData } from '../services/SyncService';
+import { getStats, getRecentActivity, getSetting, hasUnsyncedData } from '../utils/database';
+import { syncData, downloadData } from '../services/SyncService';
 import { auth } from '../utils/firebase';
 import { signOut } from 'firebase/auth';
 import { useCustomAlert } from '../context/AlertContext';
@@ -65,13 +65,39 @@ export default function HomeScreen({ navigation }: any) {
     if (!user || isOffline) return;
     setSyncing(true);
     try {
+      // First download any data from Firebase (especially important on fresh login)
+      await downloadData();
+      // Then sync any local changes back to Firebase
       await syncData();
+      // Refresh stats after syncing
+      getStats((data: any) => setStats(data));
+      getRecentActivity((data: any) => setRecentActivities(data));
     } finally {
       setSyncing(false);
     }
   };
 
   const handleLogout = () => {
+    const unsynced = hasUnsyncedData();
+    if (unsynced) {
+      showAlert({
+        title: t('unsyncedData') || 'Unsynced Data!',
+        message: t('unsyncedWarning') || 'You have unsynced data. If you logout now, this data will be lost. Do you want to sync first or logout anyway?',
+        icon: 'alert',
+        iconColor: COLORS.warning,
+        buttons: [
+          { text: t('syncNow') || 'Sync Now', onPress: handleSync },
+          {
+            text: t('logoutAnyway') || 'Logout Anyway',
+            style: 'destructive',
+            onPress: () => signOut(auth)
+          },
+          { text: t('cancel') || 'Cancel', style: 'cancel' }
+        ]
+      });
+      return;
+    }
+
     showAlert({
       title: t('logout') || 'Logout',
       message: t('logoutConfirm') || 'Are you sure you want to logout? Cloud backup will be disabled.',

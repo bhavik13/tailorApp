@@ -9,10 +9,10 @@
       "ios"
     ],
     "android": {
-      "package": "com.tailorapp"
+      "package": "com.bhavik.tailorapp"
     },
     "ios": {
-      "bundleIdentifier": "com.tailorapp"
+      "bundleIdentifier": "com.bhavik.tailorapp"
     },
     "extra": {
       "eas": {
@@ -20,7 +20,8 @@
       }
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      "expo-notifications"
     ]
   }
 }
